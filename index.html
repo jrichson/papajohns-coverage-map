@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Papa Johns US Locations - Coverage Map</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+        }
+
+        #map {
+            width: 100%;
+            height: 100vh;
+        }
+
+        .controls {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            z-index: 1000;
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+            max-width: 320px;
+        }
+
+        .controls h3 {
+            margin-bottom: 10px;
+            color: #d32f2f;
+            font-size: 16px;
+        }
+
+        .control-group {
+            margin-bottom: 12px;
+        }
+
+        .control-group label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        .control-group input[type="checkbox"] {
+            width: 16px;
+            height: 16px;
+        }
+
+        .stats {
+            position: absolute;
+            bottom: 20px;
+            left: 10px;
+            z-index: 1000;
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+            font-size: 13px;
+            max-width: 280px;
+        }
+
+        .stats h4 {
+            color: #d32f2f;
+            margin-bottom: 8px;
+        }
+
+        .stats .stat-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 4px;
+        }
+
+        .stats .stat-value {
+            font-weight: bold;
+        }
+
+        .legend {
+            position: absolute;
+            bottom: 20px;
+            right: 10px;
+            z-index: 1000;
+            background: white;
+            padding: 12px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+            font-size: 12px;
+        }
+
+        .legend h4 {
+            margin-bottom: 8px;
+            color: #333;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 4px;
+        }
+
+        .legend-color {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            border: 2px solid;
+        }
+
+        .loading {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(255,255,255,0.9);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 2000;
+            flex-direction: column;
+        }
+
+        .loading h2 {
+            color: #d32f2f;
+            margin-bottom: 10px;
+        }
+
+        .loading p {
+            color: #666;
+        }
+
+        .spinner {
+            width: 50px;
+            height: 50px;
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #d32f2f;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 20px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .popup-content {
+            min-width: 200px;
+        }
+
+        .popup-content h3 {
+            color: #d32f2f;
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+
+        .popup-content p {
+            margin: 4px 0;
+            font-size: 12px;
+            color: #333;
+        }
+
+        .popup-content .overlap-info {
+            margin-top: 8px;
+            padding-top: 8px;
+            border-top: 1px solid #eee;
+            color: #666;
+            font-size: 11px;
+        }
+
+        .state-filter {
+            max-height: 200px;
+            overflow-y: auto;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            padding: 8px;
+            margin-top: 8px;
+        }
+
+        .state-filter label {
+            font-size: 12px;
+        }
+
+        select {
+            width: 100%;
+            padding: 8px;
+            border-radius: 4px;
+            border: 1px solid #ddd;
+            font-size: 14px;
+        }
+
+        .btn {
+            background: #d32f2f;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            margin-top: 8px;
+            width: 100%;
+        }
+
+        .btn:hover {
+            background: #b71c1c;
+        }
+
+        .btn-secondary {
+            background: #666;
+        }
+
+        .btn-secondary:hover {
+            background: #444;
+        }
+    </style>
+</head>
+<body>
+    <div id="loading" class="loading">
+        <div class="spinner"></div>
+        <h2>Loading Papa Johns Locations</h2>
+        <p id="loading-status">Initializing map...</p>
+    </div>
+
+    <div id="map"></div>
+
+    <div class="controls">
+        <h3>Papa Johns Coverage Map</h3>
+
+        <div class="control-group">
+            <label>
+                <input type="checkbox" id="showCircles" checked>
+                Show 5-mile radius circles
+            </label>
+        </div>
+
+        <div class="control-group">
+            <label>
+                <input type="checkbox" id="showOverlaps" checked>
+                Highlight overlapping zones
+            </label>
+        </div>
+
+        <div class="control-group">
+            <label>
+                <input type="checkbox" id="clusterMarkers" checked>
+                Cluster markers when zoomed out
+            </label>
+        </div>
+
+        <div class="control-group">
+            <label for="stateFilter">Filter by State:</label>
+            <select id="stateFilter">
+                <option value="">All States</option>
+            </select>
+        </div>
+
+        <button class="btn" id="resetView">Reset View</button>
+        <button class="btn btn-secondary" id="exportData">Export Overlap Data</button>
+    </div>
+
+    <div class="stats" id="stats">
+        <h4>Statistics</h4>
+        <div class="stat-row">
+            <span>Total Locations:</span>
+            <span class="stat-value" id="totalLocations">-</span>
+        </div>
+        <div class="stat-row">
+            <span>Locations with Overlaps:</span>
+            <span class="stat-value" id="overlapLocations">-</span>
+        </div>
+        <div class="stat-row">
+            <span>Total Overlap Pairs:</span>
+            <span class="stat-value" id="overlapPairs">-</span>
+        </div>
+        <div class="stat-row">
+            <span>States Covered:</span>
+            <span class="stat-value" id="statesCovered">-</span>
+        </div>
+    </div>
+
+    <div class="legend">
+        <h4>Legend</h4>
+        <div class="legend-item">
+            <div class="legend-color" style="background: rgba(211, 47, 47, 0.2); border-color: #d32f2f;"></div>
+            <span>5-mile coverage area</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color" style="background: rgba(156, 39, 176, 0.4); border-color: #9c27b0;"></div>
+            <span>Overlapping coverage</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color" style="background: #d32f2f; border-color: #d32f2f;"></div>
+            <span>Store location</span>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+    <script>
+        // Configuration
+        const MILES_TO_METERS = 1609.34;
+        const RADIUS_MILES = 5;
+        const RADIUS_METERS = RADIUS_MILES * MILES_TO_METERS;
+
+        // Global state
+        let map;
+        let locations = [];
+        let markers = [];
+        let circles = [];
+        let overlapPolygons = [];
+        let markerCluster;
+        let overlappingPairs = [];
+
+        // Calculate distance between two points in miles
+        function haversineDistance(lat1, lng1, lat2, lng2) {
+            const R = 3959; // Earth's radius in miles
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLng = (lng2 - lng1) * Math.PI / 180;
+            const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+                      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                      Math.sin(dLng/2) * Math.sin(dLng/2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+            return R * c;
+        }
+
+        // Find all overlapping location pairs (within 10 miles = 2 * 5 mile radius)
+        function findOverlaps(locations) {
+            const overlaps = [];
+            const locationsWithOverlaps = new Set();
+
+            updateLoadingStatus('Calculating overlaps...');
+
+            for (let i = 0; i < locations.length; i++) {
+                for (let j = i + 1; j < locations.length; j++) {
+                    const loc1 = locations[i];
+                    const loc2 = locations[j];
+                    const distance = haversineDistance(loc1.lat, loc1.lng, loc2.lat, loc2.lng);
+
+                    // If distance < 10 miles, circles overlap
+                    if (distance < RADIUS_MILES * 2) {
+                        overlaps.push({
+                            location1: loc1,
+                            location2: loc2,
+                            distance: distance.toFixed(2)
+                        });
+                        locationsWithOverlaps.add(loc1.id);
+                        locationsWithOverlaps.add(loc2.id);
+                    }
+                }
+
+                // Progress update every 100 locations
+                if (i % 100 === 0) {
+                    updateLoadingStatus(`Calculating overlaps... ${Math.round(i/locations.length*100)}%`);
+                }
+            }
+
+            return { overlaps, locationsWithOverlaps };
+        }
+
+        function updateLoadingStatus(status) {
+            document.getElementById('loading-status').textContent = status;
+        }
+
+        // Create a custom marker icon
+        function createMarkerIcon(hasOverlap) {
+            return L.divIcon({
+                className: 'custom-marker',
+                html: `<div style="
+                    width: 12px;
+                    height: 12px;
+                    background: ${hasOverlap ? '#9c27b0' : '#d32f2f'};
+                    border: 2px solid white;
+                    border-radius: 50%;
+                    box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+                "></div>`,
+                iconSize: [12, 12],
+                iconAnchor: [6, 6]
+            });
+        }
+
+        // Create popup content for a location
+        function createPopupContent(location, overlaps) {
+            const locationOverlaps = overlaps.filter(o =>
+                o.location1.id === location.id || o.location2.id === location.id
+            );
+
+            let overlapHtml = '';
+            if (locationOverlaps.length > 0) {
+                overlapHtml = `<div class="overlap-info">
+                    <strong>Overlaps with ${locationOverlaps.length} location(s):</strong><br>
+                    ${locationOverlaps.slice(0, 5).map(o => {
+                        const other = o.location1.id === location.id ? o.location2 : o.location1;
+                        return `${other.city}, ${other.state} (${o.distance} mi)`;
+                    }).join('<br>')}
+                    ${locationOverlaps.length > 5 ? `<br>... and ${locationOverlaps.length - 5} more` : ''}
+                </div>`;
+            }
+
+            return `
+                <div class="popup-content">
+                    <h3>${location.name}</h3>
+                    <p><strong>${location.address}</strong></p>
+                    <p>${location.city}, ${location.state} ${location.zip}</p>
+                    ${location.phone ? `<p>Phone: ${location.phone}</p>` : ''}
+                    ${overlapHtml}
+                </div>
+            `;
+        }
+
+        // Initialize the map
+        async function initMap() {
+            updateLoadingStatus('Loading location data...');
+
+            try {
+                const response = await fetch('locations.json');
+                locations = await response.json();
+            } catch (error) {
+                console.error('Error loading locations:', error);
+                updateLoadingStatus('Error loading data. Make sure locations.json exists.');
+                return;
+            }
+
+            updateLoadingStatus(`Loaded ${locations.length} locations. Calculating overlaps...`);
+
+            // Find overlapping pairs
+            const { overlaps, locationsWithOverlaps } = findOverlaps(locations);
+            overlappingPairs = overlaps;
+
+            updateLoadingStatus('Creating map...');
+
+            // Initialize map centered on US
+            map = L.map('map').setView([39.8283, -98.5795], 4);
+
+            // Add tile layer
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; OpenStreetMap contributors | Papa Johns Location Data'
+            }).addTo(map);
+
+            // Create marker cluster group
+            markerCluster = L.markerClusterGroup({
+                maxClusterRadius: 50,
+                spiderfyOnMaxZoom: true,
+                showCoverageOnHover: false,
+                zoomToBoundsOnClick: true,
+                disableClusteringAtZoom: 12
+            });
+
+            updateLoadingStatus('Adding markers and circles...');
+
+            // Create markers and circles
+            locations.forEach((location, index) => {
+                const hasOverlap = locationsWithOverlaps.has(location.id);
+
+                // Create marker
+                const marker = L.marker([location.lat, location.lng], {
+                    icon: createMarkerIcon(hasOverlap)
+                });
+
+                marker.bindPopup(createPopupContent(location, overlappingPairs));
+                marker.locationData = location;
+                marker.hasOverlap = hasOverlap;
+                markers.push(marker);
+                markerCluster.addLayer(marker);
+
+                // Create circle
+                const circle = L.circle([location.lat, location.lng], {
+                    radius: RADIUS_METERS,
+                    color: hasOverlap ? '#9c27b0' : '#d32f2f',
+                    fillColor: hasOverlap ? '#9c27b0' : '#d32f2f',
+                    fillOpacity: hasOverlap ? 0.15 : 0.08,
+                    weight: 1,
+                    opacity: 0.5
+                });
+
+                circle.locationData = location;
+                circles.push(circle);
+
+                if (index % 500 === 0) {
+                    updateLoadingStatus(`Adding markers... ${Math.round(index/locations.length*100)}%`);
+                }
+            });
+
+            // Add cluster to map
+            map.addLayer(markerCluster);
+
+            // Add circles (initially visible)
+            circles.forEach(circle => circle.addTo(map));
+
+            // Populate state filter
+            const states = [...new Set(locations.map(l => l.state))].sort();
+            const stateFilter = document.getElementById('stateFilter');
+            states.forEach(state => {
+                const count = locations.filter(l => l.state === state).length;
+                const option = document.createElement('option');
+                option.value = state;
+                option.textContent = `${state} (${count})`;
+                stateFilter.appendChild(option);
+            });
+
+            // Update statistics
+            document.getElementById('totalLocations').textContent = locations.length.toLocaleString();
+            document.getElementById('overlapLocations').textContent = locationsWithOverlaps.size.toLocaleString();
+            document.getElementById('overlapPairs').textContent = overlappingPairs.length.toLocaleString();
+            document.getElementById('statesCovered').textContent = states.length;
+
+            // Set up event listeners
+            setupEventListeners(locationsWithOverlaps);
+
+            // Hide loading screen
+            document.getElementById('loading').style.display = 'none';
+        }
+
+        function setupEventListeners(locationsWithOverlaps) {
+            // Toggle circles
+            document.getElementById('showCircles').addEventListener('change', (e) => {
+                circles.forEach(circle => {
+                    if (e.target.checked) {
+                        circle.addTo(map);
+                    } else {
+                        circle.remove();
+                    }
+                });
+            });
+
+            // Toggle overlap highlighting
+            document.getElementById('showOverlaps').addEventListener('change', (e) => {
+                circles.forEach(circle => {
+                    const hasOverlap = locationsWithOverlaps.has(circle.locationData.id);
+                    if (e.target.checked && hasOverlap) {
+                        circle.setStyle({
+                            color: '#9c27b0',
+                            fillColor: '#9c27b0',
+                            fillOpacity: 0.15
+                        });
+                    } else {
+                        circle.setStyle({
+                            color: '#d32f2f',
+                            fillColor: '#d32f2f',
+                            fillOpacity: 0.08
+                        });
+                    }
+                });
+            });
+
+            // Toggle clustering
+            document.getElementById('clusterMarkers').addEventListener('change', (e) => {
+                if (e.target.checked) {
+                    markers.forEach(marker => marker.remove());
+                    map.addLayer(markerCluster);
+                } else {
+                    map.removeLayer(markerCluster);
+                    markers.forEach(marker => marker.addTo(map));
+                }
+            });
+
+            // State filter
+            document.getElementById('stateFilter').addEventListener('change', (e) => {
+                const selectedState = e.target.value;
+
+                if (selectedState === '') {
+                    // Show all
+                    map.setView([39.8283, -98.5795], 4);
+                    circles.forEach(circle => {
+                        if (document.getElementById('showCircles').checked) {
+                            circle.addTo(map);
+                        }
+                    });
+
+                    // Reset cluster
+                    markerCluster.clearLayers();
+                    markers.forEach(marker => markerCluster.addLayer(marker));
+                } else {
+                    // Filter to state
+                    const stateLocations = locations.filter(l => l.state === selectedState);
+
+                    if (stateLocations.length > 0) {
+                        // Zoom to state bounds
+                        const lats = stateLocations.map(l => l.lat);
+                        const lngs = stateLocations.map(l => l.lng);
+                        const bounds = L.latLngBounds(
+                            [Math.min(...lats), Math.min(...lngs)],
+                            [Math.max(...lats), Math.max(...lngs)]
+                        );
+                        map.fitBounds(bounds, { padding: [50, 50] });
+                    }
+
+                    // Filter circles
+                    circles.forEach(circle => {
+                        if (circle.locationData.state === selectedState) {
+                            if (document.getElementById('showCircles').checked) {
+                                circle.addTo(map);
+                            }
+                        } else {
+                            circle.remove();
+                        }
+                    });
+
+                    // Filter markers
+                    markerCluster.clearLayers();
+                    markers.forEach(marker => {
+                        if (marker.locationData.state === selectedState) {
+                            markerCluster.addLayer(marker);
+                        }
+                    });
+                }
+
+                // Update filtered stats
+                const filteredLocations = selectedState ?
+                    locations.filter(l => l.state === selectedState) : locations;
+                const filteredOverlaps = selectedState ?
+                    overlappingPairs.filter(o =>
+                        o.location1.state === selectedState || o.location2.state === selectedState
+                    ) : overlappingPairs;
+
+                document.getElementById('totalLocations').textContent =
+                    filteredLocations.length.toLocaleString();
+                document.getElementById('overlapPairs').textContent =
+                    filteredOverlaps.length.toLocaleString();
+            });
+
+            // Reset view
+            document.getElementById('resetView').addEventListener('click', () => {
+                document.getElementById('stateFilter').value = '';
+                document.getElementById('stateFilter').dispatchEvent(new Event('change'));
+            });
+
+            // Export overlap data
+            document.getElementById('exportData').addEventListener('click', () => {
+                const exportData = overlappingPairs.map(o => ({
+                    location1_name: o.location1.name,
+                    location1_address: `${o.location1.address}, ${o.location1.city}, ${o.location1.state} ${o.location1.zip}`,
+                    location1_lat: o.location1.lat,
+                    location1_lng: o.location1.lng,
+                    location2_name: o.location2.name,
+                    location2_address: `${o.location2.address}, ${o.location2.city}, ${o.location2.state} ${o.location2.zip}`,
+                    location2_lat: o.location2.lat,
+                    location2_lng: o.location2.lng,
+                    distance_miles: o.distance
+                }));
+
+                const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'papajohns-overlap-data.json';
+                a.click();
+                URL.revokeObjectURL(url);
+            });
+        }
+
+        // Start the app
+        initMap();
+    </script>
+</body>
+</html>
